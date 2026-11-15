@@ -1,7 +1,7 @@
 # Release process
 
 Build configuration lives in [rakshyaa/app/build.gradle](../rakshyaa/app/build.gradle).
-The source currently declares version name 1.1 and version code 2. This document
+The source currently declares version name 1.3.3 and version code 7. This document
 describes preparing a new artifact; it does not assert a published release.
 
 ## 1. Choose and record the build configuration
