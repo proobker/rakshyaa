@@ -1,5 +1,11 @@
 # Release notes
 
+## Version 1.4.0 (version code 8)
+
+### Fixed
+
+- Fixed profile picture camera action badge clipping on the Profile and Settings screen by separating the circular avatar image clipping mask from the badge container.
+
 ## Version 1.3.3 (version code 7)
 
 - Rebuild of the existing 1.3.2 application source with the patch release

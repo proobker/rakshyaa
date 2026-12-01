@@ -1,11 +1,12 @@
 package com.rakshyaa.rakshyaa.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
@@ -77,7 +78,6 @@ fun EmergencyContactsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val activity = remember { context as ComponentActivity }
 
     var showDialog by remember { mutableStateOf(false) }
     var editingContact by remember { mutableStateOf<EmergencyContact?>(null) }
@@ -99,19 +99,51 @@ fun EmergencyContactsScreen(
     val pickContact = rememberLauncherForActivityResult(
         ActivityResultContracts.PickContact()
     ) { uri ->
-        uri?.let {
-            val cursor = context.contentResolver.query(
-                it,
-                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-                null, null, null
-            )
-            cursor?.use { c ->
-                if (c.moveToFirst()) {
-                    val phoneIndex = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    val phone = if (phoneIndex >= 0) c.getString(phoneIndex) else null
-                    dialogPhone = phone.orEmpty().replace("\\D".toRegex(), "")
+        uri?.let { contactUri ->
+            // PickContact returns a contact URI (contacts/<id>).
+            // We must look up the phone number via the Phone table using the contact's _ID.
+            val contactId = contactUri.lastPathSegment
+            if (contactId != null) {
+                // Fetch display name
+                val nameCursor = context.contentResolver.query(
+                    contactUri,
+                    arrayOf(ContactsContract.Contacts.DISPLAY_NAME),
+                    null, null, null
+                )
+                nameCursor?.use { nc ->
+                    if (nc.moveToFirst()) {
+                        val nameIdx = nc.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+                        if (nameIdx >= 0) {
+                            val name = nc.getString(nameIdx)
+                            if (!name.isNullOrBlank()) dialogName = name
+                        }
+                    }
+                }
+
+                // Fetch phone number
+                val phoneCursor = context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                    arrayOf(contactId),
+                    null
+                )
+                phoneCursor?.use { pc ->
+                    if (pc.moveToFirst()) {
+                        val phoneIdx = pc.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                        val phone = if (phoneIdx >= 0) pc.getString(phoneIdx) else null
+                        dialogPhone = phone.orEmpty().replace("\\D".toRegex(), "")
+                    }
                 }
             }
+        }
+    }
+
+    val requestContactsPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            pickContact.launch(null)
         }
     }
 
@@ -262,7 +294,16 @@ fun EmergencyContactsScreen(
             relationships = relationships,
             isPrimary = dialogIsPrimary,
             onPrimaryChange = { dialogIsPrimary = it },
-            onPickContact = { pickContact.launch(null) },
+            onPickContact = {
+                if (ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.READ_CONTACTS
+                    ) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    pickContact.launch(null)
+                } else {
+                    requestContactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                }
+            },
             onSave = {
                 if (dialogName.isNotBlank() && dialogPhone.isNotBlank()) {
                     if (editingContact != null) {
